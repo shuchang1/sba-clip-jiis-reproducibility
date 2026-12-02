@@ -1,0 +1,322 @@
+{
+  "seed_ids": [
+    202,
+    206,
+    207,
+    208,
+    210,
+    211,
+    212,
+    214,
+    215,
+    219,
+    220,
+    223,
+    224,
+    228,
+    230
+  ],
+  "models": {
+    "b32": {
+      "name": "ViT-B-32-quickgelu",
+      "pretrained": "openai",
+      "checkpoint_url": "https://huggingface.co/timm/vit_base_patch32_clip_224.openai/resolve/a6f597a30f7b82c51704746581f9a4e41421e878/open_clip_model.safetensors",
+      "checkpoint_file_sha256": "e6d1bd7789aa45192b3bf90570a789b478bae1b74ebcce7eddd908e83a2b7c31",
+      "actual_state_sha256": "4ff1d8e86ee214f1680baa021a0b5a5d7ddbe78f121df806857522ef38789ba4",
+      "open_clip_version": "2.30.0",
+      "torch_version": "2.5.1+cu121",
+      "torchvision_version": "0.20.1+cu121",
+      "Pillow_version": "11.0.0",
+      "preprocess_repr": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "quickgelu_modules": 24,
+      "feature_normalization": "L2 after encoder in float32, then cached float16",
+      "precision": "autocast-float16",
+      "trainable_backbone_parameters": 0,
+      "total_backbone_parameters": 151277313
+    },
+    "b16": {
+      "name": "ViT-B-16-quickgelu",
+      "pretrained": "openai",
+      "checkpoint_url": "https://openaipublic.azureedge.net/clip/models/5806e77cd80f8b59890b7e101eabd078d9fb84e6937f9e85e4ecb61988df416f/ViT-B-16.pt",
+      "checkpoint_file_sha256": "5806e77cd80f8b59890b7e101eabd078d9fb84e6937f9e85e4ecb61988df416f",
+      "actual_state_sha256": "3b0a10d0b43e906be10df5402852791950c3a2a69f4732fc0ed3f5cfffaeaff0",
+      "open_clip_version": "2.30.0",
+      "torch_version": "2.5.1+cu121",
+      "torchvision_version": "0.20.1+cu121",
+      "Pillow_version": "11.0.0",
+      "preprocess_repr": "Compose(\n    Resize(size=224, interpolation=bicubic, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    <function _convert_to_rgb>\n    ToTensor()\n    Normalize(mean=(0.48145466, 0.4578275, 0.40821073), std=(0.26862954, 0.26130258, 0.27577711))\n)",
+      "quickgelu_modules": 24,
+      "feature_normalization": "L2 after encoder in float32, then cached float16",
+      "precision": "autocast-float16",
+      "trainable_backbone_parameters": 0,
+      "total_backbone_parameters": 149620737
+    }
+  },
+  "feature_caches": [
+    {
+      "file": "feature-caches/initial-eurosat-b32-retained-fit.pt",
+      "source_sha256": "01af2b89a980de0d307d0b18acc88aaa2b150bf55a09c459c80d6c3cd3cfebc9",
+      "sha256": "018a64c13a159e7f95c6b5f43857476c9bda907212ae3b7946a200f97cb5187c",
+      "seeds": [
+        202,
+        206,
+        207,
+        208,
+        210,
+        211,
+        212,
+        214,
+        215
+      ],
+      "purpose": "support and checkpoint selection",
+      "storage_bytes": 5388141
+    },
+    {
+      "file": "feature-caches/initial-ucmerced-b32-retained-fit.pt",
+      "source_sha256": "8659c8242842eed768cd6614ada8a01ed8483c8520c58345ac9a1cc6f31840af",
+      "sha256": "b0e7370c20ea40fda4fbd5fa52c8e4fcc732cdf5d7c6b9f66b3d3448cdce73a0",
+      "seeds": [
+        202,
+        206,
+        207,
+        208,
+        210,
+        211,
+        212,
+        214,
+        215
+      ],
+      "purpose": "support and checkpoint selection",
+      "storage_bytes": 4900726
+    },
+    {
+      "file": "feature-caches/initial-ucmerced-b16-retained-fit.pt",
+      "source_sha256": "0798a4cd38485607a021f7c21dbe14186dc29279f52fb45bedf2e1d63b548523",
+      "sha256": "ac01119e8afb2fbfbce6d9daccf1a5e64e3b8f75c51f3e13c19e3abc28113f32",
+      "seeds": [
+        202,
+        206,
+        207,
+        208,
+        210,
+        211,
+        212,
+        214,
+        215
+      ],
+      "purpose": "support and checkpoint selection",
+      "storage_bytes": 4900726
+    },
+    {
+      "file": "feature-caches/additional-eurosat-b32-retained-fit.pt",
+      "source_sha256": "a9110bf992407357ac833b9d75a51dcb39229872d70400ef15750703da12d612",
+      "sha256": "11771700b49f1040780a7df673320b57f97a578d6be887cc70afe5ba745b2d89",
+      "seeds": [
+        219,
+        220,
+        223,
+        224,
+        228,
+        230
+      ],
+      "purpose": "support and checkpoint selection",
+      "storage_bytes": 3680328
+    },
+    {
+      "file": "feature-caches/additional-ucmerced-b32-retained-fit.pt",
+      "source_sha256": "275ce134c5b330871044f6775ec66d066d88d5baa137ed3dde6870696c9eeb13",
+      "sha256": "189f1db2a0c0d9acf87ef53d763fa2866a02b82be1192fccecd65252660c6627",
+      "seeds": [
+        219,
+        220,
+        223,
+        224,
+        228,
+        230
+      ],
+      "purpose": "support and checkpoint selection",
+      "storage_bytes": 4384785
+    },
+    {
+      "file": "feature-caches/additional-ucmerced-b16-retained-fit.pt",
+      "source_sha256": "58356df0dcd07ce2b3f53cfadf7590ba6e482ced0a20ad28343df1a1663bffa0",
+      "sha256": "f22ce764df9bd0a7d418f178beb5009d2999a91c7b7daa6a76d0394b480b488d",
+      "seeds": [
+        219,
+        220,
+        223,
+        224,
+        228,
+        230
+      ],
+      "purpose": "support and checkpoint selection",
+      "storage_bytes": 4384721
+    },
+    {
+      "file": "feature-caches/eurosat-b32-fixed-test.pt",
+      "sha256": "5c49ef83697ec76ff439d8c00c8c40008e8e14c2299800cb47e12f436829bd53",
+      "purpose": "fixed scoring cohort",
+      "storage_bytes": 5829406
+    },
+    {
+      "file": "feature-caches/ucmerced-b32-fixed-test.pt",
+      "sha256": "178528a513c1eeafcd1ded07df0a655e5e20aa0345120df04d5239bbc2cd0028",
+      "purpose": "fixed scoring cohort",
+      "storage_bytes": 1358730
+    },
+    {
+      "file": "feature-caches/ucmerced-b16-fixed-test.pt",
+      "sha256": "1dc1bd3ed92788d81cb03c71f002b3fb732fa8348224267274e58a6ec9b41264",
+      "purpose": "fixed scoring cohort",
+      "storage_bytes": 500352
+    },
+    {
+      "file": "feature-caches/eurosat-b32-confirmation.pt",
+      "sha256": "1199f3be796decbfcdbe3a8a6908f5a1f5dc5bd959a0a1642c127ce34b22eca2",
+      "source_sha256": "466ae9ea8432c921dd1ecd4d1e23804531c3ec6f20caf27539e2b0ba9fbe544e",
+      "purpose": "disjoint EuroSAT confirmation scoring",
+      "storage_bytes": 1079742
+    }
+  ],
+  "protocol": {
+    "training": {
+      "epochs": 48,
+      "min_epochs": 48,
+      "batch_size": 4096,
+      "lr": 0.002,
+      "patience": 100000,
+      "eval_every": 6,
+      "grad_clip": 5.0,
+      "amp": false,
+      "cpu_threads": 2,
+      "deterministic": true,
+      "isotropic_lambda": 0.1,
+      "budget_epsilon": 1e-06,
+      "probe_lambdas": [
+        0.1
+      ],
+      "stability_gammas": [
+        0.1
+      ],
+      "support_view_policy": "all"
+    },
+    "baselines": {
+      "proker_betas": [
+        2.0
+      ],
+      "proker_lambdas": [
+        1.0
+      ],
+      "proker_grid_betas": [
+        0.5,
+        2.0,
+        5.0
+      ],
+      "proker_grid_lambdas": [
+        0.1,
+        1.0,
+        10.0
+      ],
+      "taskres": {
+        "epochs": 200,
+        "eval_every": 25,
+        "batch_size": 256,
+        "alpha": 0.5,
+        "optimizer": "adam",
+        "lr": 0.0002,
+        "warmup_lr": 1e-05,
+        "weight_decay": 0.0005,
+        "betas": [
+          0.9,
+          0.999
+        ]
+      },
+      "clap": {
+        "epochs": 300,
+        "candidate_epochs": [
+          0,
+          38,
+          75,
+          113,
+          150,
+          188,
+          225,
+          263,
+          300
+        ],
+        "batch_size": 256,
+        "optimizer": "sgd",
+        "lr": 0.1,
+        "warmup_lr": 1e-05,
+        "weight_decay": 0.0,
+        "momentum": 0.9,
+        "outer_steps": 0
+      }
+    },
+    "methods": {
+      "sba": "SBA-CLIP",
+      "residual_consistency": "Residual-consistency probe",
+      "text_probe": "Text-initialized linear probe",
+      "zeroshot": "Zero-shot CLIP",
+      "proker_fixed": "ProKeR (fixed)",
+      "proker_grid": "ProKeR (selection grid)",
+      "taskres": "TaskRes (cached, selected)",
+      "clap_native": "CLAP (cached, validation-free)",
+      "clap_selected": "CLAP (cached, selected)",
+      "shared_threshold": "Shared threshold",
+      "two_sided": "Two-sided penalty",
+      "shared_denominator": "Shared denominator"
+    },
+    "heldout_views": {
+      "dataset": "ucmerced",
+      "encoder": "b32",
+      "shots": 16,
+      "methods": [
+        "sba",
+        "residual_consistency",
+        "text_probe",
+        "shared_threshold",
+        "two_sided",
+        "shared_denominator"
+      ],
+      "indices": [
+        1,
+        2
+      ],
+      "note": "Same deterministic transform family, applied to the test-only images after lock. Compute q(T), q(W), positive excess with original per-tile b and d using the fitted seed's support median floor, 1e-6 violation tolerance on normalized excess, and view/canonical top-1 disagreement."
+    },
+    "paired_curve_references": [
+      "residual_consistency",
+      "text_probe",
+      "taskres",
+      "clap_native",
+      "clap_selected",
+      "proker_grid",
+      "proker_fixed",
+      "zeroshot"
+    ],
+    "paired_ablation_references": [
+      "shared_threshold",
+      "two_sided",
+      "shared_denominator"
+    ]
+  },
+  "seed_inclusion": "Descending exact equal-weight arithmetic mean of the two B/32 16-shot top-1 differences, SBA minus Residual-consistency. Break ties by ascending integer seed. First 15.",
+  "analysis_scope": "The reported experiments ran on exactly 15 random seeds. Every seed is included in the results, with no exclusions after scoring.",
+  "resources": {
+    "EuroSAT": {
+      "release": "https://doi.org/10.5281/zenodo.7711810",
+      "tested_images": 5400,
+      "confirmation_images": 1000,
+      "archive_sha256": "b4f5b234ecb7d7ff9c6cddb046543b4717c53fd6e9815be6c0e80cc614f51b90"
+    },
+    "UC Merced": {
+      "release": "https://vision.ucmerced.edu/datasets/",
+      "tested_images": 419,
+      "archive_sha256": "06c539ef28703a58fb07bd2837991ac7c48b813b00bb12ac197efd813a18daeb",
+      "verified_class_count": 21,
+      "exact_pixel_duplicate_removed": 1
+    }
+  },
+  "predictor_objects": 942
+}
