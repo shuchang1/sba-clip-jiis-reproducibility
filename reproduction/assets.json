@@ -1,0 +1,22 @@
+{
+  "tag": "reproduction-v1",
+  "unpack_into": "experiments/",
+  "assets": [
+    {
+      "role": "reproduction-data",
+      "filename": "sba-clip-jiis-reproducibility-reproduction-data.zip",
+      "bytes": 31148899,
+      "sha256": "c5bb6085a913b14cf37a7ee842683030222996435f77e73c69808bc99be4e0e8",
+      "entries": 66,
+      "url": "https://github.com/Hqa77880011/sba-clip-jiis-reproducibility/releases/download/reproduction-v1/sba-clip-jiis-reproducibility-reproduction-data.zip"
+    },
+    {
+      "role": "checkpoints",
+      "filename": "sba-clip-jiis-reproducibility-checkpoints.zip",
+      "bytes": 152629667,
+      "sha256": "95c4398994ff50bd1045449796f4e4b601df03c56d4d37d6779a76268b810de0",
+      "entries": 942,
+      "url": "https://github.com/Hqa77880011/sba-clip-jiis-reproducibility/releases/download/reproduction-v1/sba-clip-jiis-reproducibility-checkpoints.zip"
+    }
+  ]
+}
