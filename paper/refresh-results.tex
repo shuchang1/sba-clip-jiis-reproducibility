@@ -1,0 +1,58 @@
+\subsection{Exact categories and the refresh cost}
+\label{sec:refresh-results}
+
+Across both indexes, the replay found zero differences in
+\(\RefreshReplayCount\) top-1 category decisions from the sealed
+production scores. The comparison covers all 90 head cells and
+six update variants. For the low-shot canonical update, the
+centered certificate passed \RefreshCanonCertified{}\% of rows,
+while \RefreshCanonChanges{}\% of the categories actually
+changed. Near ties led the reference-batch scorer to evaluate
+\RefreshCanonRepair{}\% of the bank on average, including rows
+that had passed the certificate. Counting both gathered and
+reference calls, the centered route scored \RefreshCanonScored{}\%
+as many rows as a full pass.
+
+\begin{table}[!htbp]
+\caption{Per-update cost on 570 resident U.S. descriptors and six
+classes, in microseconds, under the paired timing design in
+Sect.~\ref{sec:metrics}. All routes return the complete category
+vector. P95 denotes the 95th latency percentile. Index construction
+is timed separately.}
+\label{tab:refresh-latency}
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Warm} & \multicolumn{2}{c}{Cache evicted}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Route & Median & P95 & Median & P95\\
+\midrule
+\RefreshRealRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+With the shared reference-batch guard, the centered bound
+reduces threshold cost relative to the pair bound. Full scoring
+was still faster, with a warm median of \RefreshRealFullWarm{}
+microseconds versus \RefreshRealCenterWarm{} for the centered index
+(Table~\ref{tab:refresh-latency}). The paired warm saving was
+\(\RefreshRealSave\) microseconds (95\% timing interval
+\(\RefreshRealSaveCI\)). The evicted index build took
+\RefreshRealSetup{} milliseconds at the median. The full pass
+also led in the cache-evicted, repeated-descriptor and lifecycle
+comparisons.
+
+The controlled synthetic comparison held the dirty row identities
+and the number of changed categories fixed while varying the new
+score gaps. At \(36{,}480\) rows, 64 classes and 5\% initially
+flagged for rescoring, median warm times with separated scores were
+\RefreshMarginCenter{} milliseconds for the centered index and
+\RefreshMarginFull{} for full scoring. One new tie per reference
+batch raised centered refresh to \RefreshMarginTieCenter{}
+milliseconds. Over four updates with separated scores, the index
+took \RefreshMarginFourCenter{} milliseconds including construction,
+compared with \RefreshMarginFourFull{} for full scoring. Introducing
+the ties in the first version reversed that comparison (207.8
+versus 151.8 milliseconds). Online Resource~1 gives the workload
+grid, lifecycle and memory costs, and timing intervals.
