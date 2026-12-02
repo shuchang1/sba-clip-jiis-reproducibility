@@ -1,0 +1,52 @@
+\subsection{Canonical update and category reuse on U.S. airborne scenes}
+\label{sec:naip-results}
+
+The NAIP--NLCD comparison covers \NaipSites{} sites in
+\NaipBlocks{} held-out blocks across \NaipStates{} states.
+Adding the 4/8-shot bounded support step improved top-1 map
+agreement over the same residual-consistency parent by
+\(\NaipParentDifference\) percentage points (95\% block interval
+\([+0.588,+1.129]\), state sensitivity \([+0.540,+1.144]\), and
+conditional seed interval \([+0.299,+1.420]\)). The matched
+all-view contrast was \(\NaipAllDifference\) points with a block
+interval spanning zero \([-0.003,+0.330]\).
+
+The prespecified TaskRes contrast was \(\NaipTaskDifference\)
+percentage points, with a 95\% block interval of
+\(\NaipTaskBlockCI\) and a paired seed interval of
+\(\NaipTaskSeedCI\). The state interval \(\NaipTaskStateCI\)
+included zero, making the inference sensitive to geographic
+aggregation. The block win, tie and loss counts were
+\NaipTaskWTL{}. Table~\ref{tab:naip-primary} lists the matched
+means and old-scan reuse rates. \NaipResultsInterpretation{}
+
+\begin{table}[!htbp]
+\caption{Top-1 map agreement and exact category reuse on U.S. airborne
+patches, averaging 4 and 8 shots over 30 paired draws.
+The contrast is the canonical update minus the listed head,
+in percentage points. The 95\% intervals resample geographic
+blocks. Reuse is the share of residual-consistency categories
+certified by the original gap scan. The parent serves as the
+anchor for reuse.}
+\label{tab:naip-primary}
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+Head & Top-1 (\%) & Contrast & 95\% interval & Reuse (\%)\\
+\midrule
+\NaipMainRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The original scan agreed with full scoring on every checked
+patch and retained \NaipCacheReuse{}\% of the old categories for
+the low-shot canonical update. Online Resource~1 reports the
+original warm timings and the shot-specific and ranking results.
+
+Across all 30 development draws on EuroSAT and UC Merced, the
+4/8-shot canonical update led TaskRes by \(\NaipDevTask\) percentage
+points (95\% paired-draw interval \(\NaipDevTaskCI\)). Its differences
+from the exact parent and matched all-view step were
+\(\NaipDevParent\) and \(\NaipDevAll\) points, respectively,
+with paired-draw intervals that included zero.

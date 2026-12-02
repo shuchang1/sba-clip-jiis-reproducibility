@@ -1,0 +1,553 @@
+\RequirePackage{fix-cm}
+\documentclass[smallcondensed,final]{svjour3}
+\usepackage{cmap}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,graphicx}
+\usepackage[hidelinks,pdfusetitle]{hyperref}
+\input{glyphtounicode}
+\pdfgentounicode=1
+\setlength{\emergencystretch}{1em}
+\providecommand{\doi}[1]{\url{https://doi.org/#1}}
+
+\input{retained-values}
+\input{top1-rows}
+\input{ablation-rows}
+\input{domain-rows}
+\input{audit-values}
+\input{audit-rows}
+\input{fmow-values}
+\input{fmow-main-rows}
+\input{flair-values}
+\input{flair-interpretation}
+\input{naip-values}
+\input{naip-interpretation}
+\input{refresh-values}
+
+\journalname{Journal of Intelligent Information Systems}
+\renewcommand{\makeheadbox}{}
+\title{Few-Shot Classifier Updates and Exact Category Refresh for Remote Sensing Archives}
+\titlerunning{Few-shot updates and exact category refresh}
+\hypersetup{pdfauthor={Chang Shu, Yuchen Wang, Yice Sun}}
+\author{Chang Shu$^{\dagger}$ \and Yuchen Wang$^{\dagger}$ \and Yice Sun$^{\dagger}$}
+\authorrunning{C. Shu et al.}
+\institute{Chang Shu \at Qingdao University, Qingdao, China \\
+  \email{shuchang1@qdu.edu.cn}
+  \and
+  Yuchen Wang \at Qingdao Agricultural University, Qingdao, China \\
+  \email{1635455415@qq.com}
+  \and
+  Yice Sun \at China University of Mining and Technology, Xuzhou, China \\
+  \email{08241673@cumt.edu.cn}
+  \at $^{\dagger}$These authors contributed equally to this work.}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Remote sensing archives must refresh stored scene categories when
+the classifier changes, even if their image descriptors are fixed.
+We study a bounded few-shot update to a residual-consistency head
+and an exact procedure for refreshing cached top-1 categories. On
+\NaipSites{} U.S. airborne patches in \NaipBlocks{} geographic blocks
+across \NaipStates{} states, the update improved agreement with
+map labels by \(\NaipParentDifference\) percentage points over its
+starting head, averaged over 4 and 8 shots (95\% geographic-block interval \([+0.588,+1.129]\)).
+The matched all-view interval included zero, and the TaskRes
+contrast was sensitive to geographic aggregation. The index groups
+old score gaps by winner. The refresh scores all classes on uncertain
+rows and replays reference batches for new near ties. Together, the two
+indexed routes matched all \(\RefreshReplayCount\) checked production
+category decisions. On the resident six-class bank, warm medians
+were \RefreshRealFullWarm{} microseconds for full scoring and
+\RefreshRealCenterWarm{} for the centered index. In a controlled
+synthetic bank with \(36{,}480\) rows, 64 classes and 5\% of rows
+flagged for rescoring, well-separated new scores gave four-update
+totals of \RefreshMarginFourCenter{} ms with index construction and
+\RefreshMarginFourFull{} ms with full scoring. One initial tie per
+reference batch reversed the advantage. Historical test-based seed
+selection, a \FMoWAbsDelta{}-point loss for the per-transform penalty
+on country-held-out Functional Map of the World data, and stronger
+controls on French airborne imagery limit the adaptation claim.
+\keywords{Few-shot learning \and Remote sensing archives \and
+Vision--language models \and Cached features \and Category maintenance}
+\end{abstract}
+
+\input{study-methods}
+
+\section{Results}
+\label{sec:retained-results}
+
+We first report the bounded update on held-out U.S. scenes and
+the cost of bringing cached categories into agreement with the
+updated head. The subsequent experiments assess how the historical
+seed selection, view penalty and support weighting affect the
+adaptation evidence.
+
+\input{naip-results}
+\input{refresh-results}
+
+\subsection{Historical classification and seed selection}
+\label{sec:shot-results}
+
+The original analysis ranked 30 draws by their mean 16-shot
+ViT-B/32 test gain over residual consistency on two fixed cohorts.
+The 15 highest-ranked draws gave gains of \(\EURetainedRes\) points
+on EuroSAT and \(\UCRetainedRes\) on UC Merced
+(Table~\ref{tab:retained-accuracy}). The original 30-draw aggregates
+are \(+0.133\) and \(+0.135\) points, respectively, with paired seed
+intervals that include zero. The later 30-draw refit on the same
+exposed images gives similar 16-shot differences and provides
+complete paired outcomes (Table~\ref{tab:selection-audit}).
+
+\begin{table}[!htbp]
+\caption{Exploratory canonical top-1 accuracy with ViT-B/32 at 16
+shots. Entries summarize the 15 outcome-selected draws as mean
+and sample standard deviation, in percent.}
+\label{tab:retained-accuracy}
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rr@{}}
+\toprule
+Head & EuroSAT & UC Merced\\
+\midrule
+\RetainedAccuracyRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+SBA-CLIP leads the text-initialized probe at every support budget
+in the selected 15-draw curves (Fig.~\ref{fig:retained-curves}).
+Residual consistency leads at 4 and 8 shots in both the selected
+summary and all four corresponding 30-draw archive comparisons.
+
+\begin{table}[!htbp]
+\caption{SBA-CLIP minus residual consistency in top-1 accuracy on the
+exposed EuroSAT and UC Merced test cohorts, in percentage points.
+Both columns use all 30 draws. The archive and refit are separate
+fits on the same test images. The 95\% seed intervals condition on
+those images and apply to the original archive estimates.}
+\label{tab:selection-audit}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+Cohort & Shots & Archive & 95\% seed interval & Refit \\
+\midrule
+\AuditArchiveRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{Fig2.pdf}
+\caption{Canonical top-1 accuracy with ViT-B/32 on EuroSAT (left)
+and UC Merced (right) at four, eight and 16 fitting images per class.
+Points average the same 15 outcome-selected draws on each exposed
+test cohort. Higher is better. The legend identifies the methods
+by marker and line style}
+\label{fig:retained-curves}
+\end{figure}
+
+\subsection{Held-out views and budget components}
+\label{sec:budget-results}
+
+In the selected 16-shot UC Merced panel, mean positive normalized
+excess on the held-out views was \SBAHeldoutExcess{} for SBA-CLIP,
+\ResHeldoutExcess{} for residual consistency and \TextHeldoutExcess{}
+for the text-initialized probe. These views changed the canonical
+prediction in \SBAViewDisagreement\%, \ResViewDisagreement\% and
+\TextViewDisagreement\% of cases, respectively. The full objective
+had the lowest mean positive excess among the matched heads, while
+each ablation was within 0.24 percentage points in mean canonical
+accuracy (Table~\ref{tab:retained-ablation}). Online Resource~1
+gives the individual view diagnostics.
+
+\begin{table}[!htbp]
+\caption{Top-1 differences between SBA-CLIP and each single-component
+ablation, in percentage points (full objective minus variant).
+The means are paired across the 15 outcome-selected ViT-B/32
+draws at 16 shots on the fixed canonical test images.}
+\label{tab:retained-ablation}
+\centering\small
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rr@{}}
+\toprule
+Variant & EuroSAT & UC Merced\\
+\midrule
+\RetainedAblationRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Historical held-out tests}
+\label{sec:secondary-results}
+
+Replaying the outcome-selected heads on a disjoint 1,000-tile
+EuroSAT panel gave a 16-shot difference of \(+0.547\) points.
+On UC Merced with ViT-B/16, residual consistency led by 0.286
+points on the selected 16-shot suite and by 0.239 points in the
+later all-draw refit on the fixed images. Online Resource~1
+reports the corresponding accuracies.
+
+A separate historical refit evaluated all 30 draws on a new
+1,000-tile EuroSAT cohort after excluding the audited prior image
+identities and exact decoded-pixel matches. At 4, 8 and 16 shots the
+differences against residual consistency were \(\AuditFreshFour\),
+\(\AuditFreshEight\) and \(\AuditFreshSixteen\) points. The 16-shot
+interval was \(\AuditFreshSixteenImage\) by image resampling and
+\(\AuditFreshSixteenSeed\) by a paired seed \(t\) interval. These
+intervals condition on the fitted heads or the fixed images,
+respectively.
+
+A subsequent descent-guarded variant limited increases in the
+classification objective to study conflict with the stability
+gradient. Before scoring, its protocol fixed one candidate family,
+30 draws and the strongest development-selected control in each
+panel. Across the 4- and 8-shot panels
+of both backbones on 2,000 distinct EuroSAT images, the primary
+difference was \(\AuditGuardLow\) points. The image interval was
+\(\AuditGuardLowImage\) and the seed interval was
+\(\AuditGuardLowSeed\), both at 95\%. The result fell below
+the locked \(+0.50\)-point requirement. At 16 shots the pooled
+difference was \(\AuditGuardSixteen\) points with both intervals
+spanning zero. The five-class WHU-RS19 transfer and the paired
+matrix are reported in Online Resource 1. Table~\ref{tab:locked-top1}
+reports absolute accuracy on the 2,000-image EuroSAT cohort.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Historical locked EuroSAT comparison on 2,000 images
+using all 30 draws. Each entry is mean top-1 accuracy in percent.
+The strongest control is chosen from development for each panel.
+Online Resource 1 reports the paired contrasts and full control
+identities.}
+\label{tab:locked-top1}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{ViT-B/32} & \multicolumn{3}{c}{ViT-B/16}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Head & 4-shot & 8-shot & 16-shot & 4-shot & 8-shot & 16-shot\\
+\midrule
+\AuditStrongRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Per-view budgets and model selection}
+\label{sec:view-development}
+
+In the 2,940-fit development comparison, applying the hinge before
+averaging reduced the fraction of support tiles with a masked view
+increase in every panel. On the designated 4/8-shot ViT-B/32
+validation average across EuroSAT and UC Merced, the per-view
+penalty gained \(\AuditDevSba\) points over the pooled hinge and
+differed from residual consistency by \(\AuditDevRes\) points.
+The gain fell short of the prespecified \(+0.25\)-point threshold.
+
+In a separate comparison of 3,240 development observations, class-wise
+shrinkage differed from the unshrunk head by \(\FMoWShrinkParent\)
+points and from uniform shrinkage by \(\FMoWShrinkAblation\) points.
+A separate scale for each transform gave differences of
+\(\FMoWDevSBA\) from pooled SBA, \(\FMoWDevParent\) from the per-view
+parent, \(\FMoWDevAblation\) from the constant-scale ablation and
+\(\FMoWDevControl\) from residual consistency. All differences average
+the four low-shot development panels. The validation ranking selected
+the per-transform scale variant and residual consistency for the
+independent fMoW comparison.
+
+\subsection{Fixed-gallery ranking}
+\label{sec:gallery}
+
+The exploratory class-query evaluation applies the ViT-B/32
+heads to the fixed UC Merced gallery. At 16 shots, SBA-CLIP
+attained \SBAGalleryMAP\% mean average precision, below
+residual consistency at \ResGalleryMAP\% and the text-initialized
+probe at \TextGalleryMAP\% (Table~\ref{tab:retained-domains}).
+
+\begin{table}[!htbp]
+\caption{Exploratory 16-shot results over the 15 outcome-selected draws.
+Entries are the mean and sample standard deviation in percent.
+The EuroSAT replay and UC Merced gallery use ViT-B/32. The gallery
+rows measure class-query ranking, and the other rows measure
+canonical top-1 accuracy.}
+\label{tab:retained-domains}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}rrr@{}}
+\toprule
+Evaluation & SBA-CLIP & Residual & Text probe\\
+\midrule
+\RetainedDomainRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Independent country-held-out results}
+\label{sec:fmow-results}
+
+Across \FMoWSites{} fMoW-RGB test sites in \FMoWCountries{}
+held-out countries (\FMoWFitCells{} matched method--shot--draw
+cells), the primary 4/8-shot top-1 contrast for the per-transform scale
+head was \(\FMoWMainDelta\) points versus residual consistency. The 95\% country
+interval was \(\FMoWMainCountry\) and the 95\% paired seed
+interval was \(\FMoWMainSeed\). Wins, ties and losses numbered
+\FMoWSeedWTL{} by draw and \FMoWCountryWTL{} by country.
+Table~\ref{tab:fmow-primary} and Fig.~\ref{fig:fmow-effects}
+show the primary and shot-specific results. Residual consistency
+also led the 16 evaluated methods on mean 4/8-shot top-1.
+Online Resource~1 gives the full comparison.
+
+\begin{table}[!htbp]
+\caption{Country-held-out Functional Map of the World RGB results over 30
+matched draws. S uses a scale shared across tiles of each transform
+type and R uses residual consistency. Top-1 and macro F1 are
+percentages. Paired differences and 95\% country-bootstrap intervals
+are in percentage points. The 4/8-shot mean is the primary outcome,
+and the 16-shot comparison is secondary.}
+\label{tab:fmow-primary}
+\centering\small
+\begin{tabular*}{\linewidth}{@{}r@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Top-1} & \multicolumn{2}{c}{Top-1 contrast}
+ & \multicolumn{2}{c}{Macro F1}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Shots & S & R & S minus R & 95\% interval & S & R\\
+\midrule
+\FMoWMainRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.93\linewidth]{Fig3.pdf}
+\caption{Top-1 differences on held-out Functional Map of the World
+RGB sites (per-transform shared scale minus residual consistency).
+Positive values favor the shared-scale head. The diamond marks
+the equal-weight 4/8-shot estimate over 30 paired draws, and circles
+mark shot-specific estimates. Horizontal lines show 95\% country
+bootstrap intervals, and the vertical dashed line marks zero}
+\label{fig:fmow-effects}
+\end{figure}
+
+The candidate minus constant-scale differences were
+\(\FMoWAblationFour\), \(\FMoWAblationEight\) and
+\(\FMoWAblationSixteen\) points at 4, 8 and 16 shots. Against
+residual consistency the class-query mean average precision
+differences were \(\FMoWMapFour\), \(\FMoWMapEight\) and
+\(\FMoWMapSixteen\) points, respectively. Online Resource 1
+reports the complete baseline matrix and perturbed-view outcomes.
+
+On one Xeon E5-2678 v3 core, median fit times were
+\FMoWFitCandidate{} ms for the candidate and \FMoWFitControl{} ms
+for residual consistency, with a median paired warm difference of
+\(+2.307\) ms. Scoring 256 resident descriptors took
+\FMoWInferCandidate{} and \FMoWInferControl{} microseconds,
+respectively. Both heads score a single descriptor with a 512-by-8
+weight matrix. The timings exclude extraction and storage access.
+
+\subsection{Spatially held-out airborne scene classification}
+\label{sec:flair-results}
+
+On \FlairSites{} French airborne patches in \FlairBlocks{}
+spatial blocks (\FlairCompleted{} paired method cells), the
+gated correction gained \(\FlairPrimary\) top-1 points over
+its residual-consistency parent at 4/8 shots. The 95\% intervals
+were \(\FlairPrimaryCI\) by spatial block and
+\(\FlairPrimarySeedCI\) by paired seed. Wins, ties and losses
+numbered \FlairSeedWTL{} by draw and \FlairBlockWTL{} by block.
+Leaving each block out in turn gave effects from
+\(\FlairLeaveLow\) to \(\FlairLeaveHigh\) points.
+Table~\ref{tab:flair-primary} gives the shot-specific contrasts,
+and Fig.~\ref{fig:flair-effects} shows the geographic intervals
+and the development-cohort support diagnostic.
+
+\begin{table}[!htbp]
+\caption{French airborne classification averaged over 30 paired draws.
+C is the gated support correction and R is the residual-consistency
+parent. Top-1 and macro F1 are percentages. Paired differences and
+95\% spatial-block bootstrap intervals are in percentage points.
+The 4/8-shot mean is the primary outcome.}
+\label{tab:flair-primary}
+\centering\small
+\begin{tabular*}{\linewidth}{@{}r@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Top-1} & \multicolumn{2}{c}{Top-1 contrast}
+ & \multicolumn{2}{c}{Macro F1}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Shots & C & R & C minus R & 95\% interval & C & R\\
+\midrule
+\FlairMainRows
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{Fig4.pdf}
+\caption{French airborne contrasts and a support-gate diagnostic.
+(a) Top-1 difference for the gated correction minus residual
+consistency, in percentage points (pp). The diamond is the
+equal-weight 4/8-shot estimate, circles are shot-specific estimates,
+and horizontal lines are 95\% spatial-block bootstrap intervals.
+(b) On the development cohorts, the correction is applied to the
+fraction of draws with the highest mean gate weights. Relative to
+using the parent for all draws, the dotted line shows corrected
+errors, the dashed line shows new errors as losses, and the solid
+line shows net accuracy change. Positive differences favor the
+correction}
+\label{fig:flair-effects}
+\end{figure}
+
+\FlairResultInterpretation{} Of the \FlairSites{} canonical patches,
+\FlairCropKeep{} kept at least 55\% of their original class after
+cropping. Reflection, crop, class-query ranking and block error
+are reported in Online Resource~1. Adding the correction had
+a median paired fitting cost of \(\FlairFitDiff\) ms. The paired
+difference when scoring 256 resident descriptors was
+\(\FlairInferDiff\) microseconds. Both heads store 3,072 coefficients
+and score one descriptor per image.
+
+\section{Discussion}
+\label{sec:discussion}
+
+The positive U.S. contrast with the residual-consistency parent
+persisted when resampling either blocks or states.
+\NaipDiscussion{} On the French cohort, the simpler corrections
+and TaskRes had higher observed top-1 than the gated correction.
+\FlairDiscussion{} The gate's estimated margin standard error
+decreased with support count on the development data. The bound
+in Eq.~\eqref{eq:reliability-bound} also explains why a confident
+parent error can persist after a bounded correction.
+
+On exposed 4-shot fMoW supports, 33.9\% of tiles fit by pooled
+SBA had a positive increase for at least one transform despite a
+nonpositive pooled change, compared with 15.0\% under the
+shared-scale head. The frozen text reference energy was about
+twice as large for crops as for reflections, consistent with
+signed changes canceling in the pooled penalty. Residual
+consistency still led on top-1 and macro F1 at every shot, and
+the constant-scale ablation had a slightly higher low-shot mean
+than the per-transform variant. The primary country interval
+lay below zero, the paired seed interval included zero, and
+the low-shot effect stayed negative when any one country was
+removed. The small decrease in 4-shot reflection disagreement
+coincided with lower accuracy, and crop accuracy favored residual
+consistency at every shot. At 4, 8 and 16 shots the shared-scale
+head predicted lake or pond on 43/44/57 crop-field cases and port
+on 24/22/35 airport cases that residual consistency classified
+correctly. These seed--site counts can revisit locations and use
+the canonical labels for perturbed views.
+
+On the historical fixed images, all-draw refits favored residual
+consistency at low shots and gave small differences at 16 shots.
+In the selected panel, the sample standard deviation of the
+reference floor in Eq.~\eqref{eq:ref} fell from 0.019 to 0.009
+on EuroSAT and from 0.014 to 0.005 on UC Merced between 4 and 16
+shots. Changes in support geometry and fitted iterates prevent
+attributing the accuracy differences to the floor alone. On the
+selected 16-shot UC Merced views, SBA-CLIP roughly halved the
+positive excess relative to residual consistency, with a difference
+in label disagreement below 0.05 percentage points. The ablations
+likewise show that smaller variation in class margins can coexist
+with similar top-1.
+
+On a stationary horizon of \(K\) updates, an index costing \(B\)
+to build pays off when \(T_F-T_I>B/K\), where \(T_F\) is the full
+pass cost and \(T_I\) includes threshold calculation, gathering,
+scoring, batch replay and materializing the category vector.
+A nonpositive per-refresh saving gives no finite crossing in
+this model. The measured sequences charge construction directly
+and allow each target's displacement from the anchor to change.
+Larger displacements can enlarge the prefix selected for scoring,
+and small new gaps can trigger reference-batch evaluation even
+for rows whose old categories were already certified. The
+controlled margin comparison varies this replay cost at a fixed
+dirty rate. Class-query ranking compares scores across images
+and is evaluated separately on the fixed galleries.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+The original exploratory results and disjoint replay use draws
+selected on test gain. Only aggregates survive for the original
+full suite because individual arrays cover 15 of 30 draws.
+The later refits include every recorded draw under their own
+deterministic specification. The per-view nomination remains
+conditional on its historical development rule.
+
+The EuroSAT follow-ups separate audited image identities within
+one collection. The WHU-RS19 comparison uses a restricted taxonomy,
+and image geography is unavailable for those analyses and for
+historical UC Merced. Draws share images, nested shots and validation
+roles, so image intervals condition on the fitted heads. The
+fMoW-RGB study covers eight classes, one encoder and target-centered
+crops. Country sizes are uneven, and capture systems can introduce
+dependencies across regions. CLIP pretraining membership is
+unavailable. The French study covers dominant land cover in six
+classes from one national source, and inference is conditional on
+the sampled coverage and spatial blocks. A crop can retain the
+assigned class while losing useful scene cues.
+
+The U.S. study measures agreement with a six-class map on
+high-agreement locations. Accuracy at boundaries and performance
+on an operational archive remain open. The geographic independence
+claim rests on the study's split and data history. Refresh timings
+cover one CPU model and resident descriptors. Scale-up repeats
+real descriptors and changes class count and update magnitude,
+and the controlled margin bank sets its gaps synthetically.
+Storage traffic, transactional maintenance and accelerators
+would have different costs.
+
+\section{Conclusion}
+
+A bounded support step improved agreement with map labels over
+the same residual-consistency head at 4/8 shots on geographically
+held-out U.S. airborne scenes. The matched all-view result leaves
+the choice of support views unresolved. Historical seed selection
+and the fMoW and French outcomes delimit the adaptation claim.
+
+The two indexed certificates reproduced the frozen production
+scorer's top-1 categories under the reference scoring conditions.
+Full scoring was faster on the real resident bank. The controlled
+synthetic comparison shows when an index can amortize its
+construction and how ambiguous new scores can erase those savings
+by triggering reference-batch replay.
+
+\paragraph{Online Resource 1.}
+\emph{Image roles, class text templates, complete baseline
+comparisons, view and ranking diagnostics, the category-refresh
+proof, and resident-CPU cost and lifecycle tables.} The supplementary
+file is supplied as \texttt{ESM\_1.pdf}.
+
+\section*{Statements and Declarations}
+
+\paragraph{Funding.}
+No external funding.
+
+\paragraph{Data availability.}
+The \href{https://doi.org/10.5281/zenodo.7711810}{EuroSAT RGB deposit},
+the \href{https://vision.ucmerced.edu/datasets/}{UC Merced Computer Vision Lab},
+the \href{https://captain-whu.github.io/BED4RS/}{WHU-RS19 authors},
+the \href{https://github.com/fMoW/dataset}{fMoW challenge release},
+the \href{https://ignf.github.io/FLAIR/}{IGN FLAIR release},
+the USDA National Agriculture Imagery Program, and the USGS Annual
+National Land Cover Database
+provide the image and annotation sources under their terms.
+The French land-cover source is available under Etalab Open Licence
+2.0. USDA NAIP imagery is in the public domain, and the Annual NLCD
+study release is unrestricted. Selection details and aggregate
+outcomes appear in Online Resource 1. Source imagery follows the
+publisher's distribution terms.
+
+\paragraph{Code availability.}
+The \href{https://github.com/shuchang1/sba-clip-jiis-reproducibility}{study repository}
+provides instructions for forming the image roles, fitting cached heads, scoring,
+replaying the category and timing experiments, and regenerating the reported
+tables and figures.
+
+\bibliographystyle{spmpsci}
+\bibliography{main}
+\end{document}

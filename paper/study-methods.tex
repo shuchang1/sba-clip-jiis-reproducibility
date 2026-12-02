@@ -1,0 +1,706 @@
+\section{Introduction}
+
+Stored scene categories help users filter remote sensing archives by
+land cover or scene type without classifying images at query time.
+New labeled tiles can improve the classifier even when the archive
+retains the same image descriptors and category set. Contrastive
+Language--Image Pretraining (CLIP) provides transferable image
+descriptors and a classifier built from text prototypes
+\cite{radford2021clip}. Prompt learning and lightweight adaptation
+show how to exploit these representations with few labels
+\cite{dimitrovski2026rs,yu2023taskres,silva2024clap}.
+
+Once a head changes, the archive must bring its stored categories
+into agreement with the new scorer. Full rescoring provides the
+reference result but evaluates every descriptor on every update.
+A bound on the head change lets the old score gap certify some
+winners, and the cost of building the index, checking the remaining
+rows and writing the output determines whether certification pays
+off.
+
+We make three contributions. First, we study a single bounded
+support step from a fitted residual-consistency head. The step uses
+canonical views because transformations can retain a tile's label
+while obscuring cues that distinguish its class. On geographically
+held-out U.S. airborne patches, we compare the step with its exact
+parent and a matched all-view step. The country-held-out fMoW-RGB
+and French airborne studies and the historical seed audit establish
+the limits of the adaptation evidence.
+
+Second, we index the old score gaps by winning class and derive
+pairwise and centered thresholds for retaining top-1 categories.
+Rows that fail the test are scored against all classes. New near
+ties are resolved using the original reference batches so the
+result follows the production scorer's first-index tie rule.
+Class-query ranking has separate evaluation protocols.
+
+Third, we measure the costs of producing complete category vectors
+on a single CPU core with resident descriptors. The real U.S. bank
+favors full scoring. A controlled synthetic bank isolates how new
+score gaps, reference-batch replay and repeated use of one anchor
+affect the cost of indexing.
+
+\section{Related work}
+
+\paragraph{Remote sensing and frozen features.}
+RemoteCLIP adapts language-supervised pretraining to remote sensing
+imagery \cite{liu2024remoteclip}. Dimitrovski et al.\
+\cite{dimitrovski2026rs} compare frozen-feature probing and zero-shot
+CLIP with prompt learning, including cross-dataset evaluation.
+CoOp learns a shared text context, CoCoOp conditions it on the image
+and MaPLe couples image and text prompts
+\cite{zhou2022coop,zhou2022cocoop,khattak2023maple}. We hold the
+image descriptors and text prototypes fixed throughout head fitting
+and evaluate matched heads on held-out countries or blocks within
+each geographic collection.
+
+\paragraph{Residual fitting and consistency.}
+TaskRes learns an additive residual to the text classifier
+\cite{yu2023taskres}. CLAP uses class-dependent regularization toward
+the text weights \cite{silva2024clap}. The Regularized Linear Adapter
+constrains a shared feature transformation around the identity
+\cite{fahes2026prolip}, and WiSE-FT interpolates zero-shot and
+fine-tuned weights after training \cite{wortsman2022wiseft}.
+Our residual-consistency parent uses the additive form and penalizes
+changes in residual scores across paired views. The SBA-CLIP objective
+uses the text head's view variation as a budget for the combined
+head. The bounded continuation acts on the parent's selected
+iterate, with its all-view control sharing that iterate and the
+same update cap.
+
+UDA encourages consistency on unlabeled augmentations
+\cite{xie2020uda}, PACE perturbs adapter features
+\cite{ni2024pace}, and PromptSRC regularizes learned prompts
+toward frozen model representations and predictions
+\cite{khattak2023promptsrc}. Test-Time Prompt Tuning uses views
+of the query to adapt at inference \cite{shu2022tpt}. Our paired
+views belong to the labeled fitting set, and scoring requires a
+single canonical descriptor.
+
+\paragraph{Cached scoring and category maintenance.}
+Tip-Adapter and ProKeR combine a text classifier with a correction
+based on stored support descriptors \cite{zhang2022tipadapter,bendou2025proker}.
+The linear head here absorbs the correction into its weights.
+We account for fitting labels and checkpoint selection separately
+because these budgets affect comparisons \cite{kravets2025benchmark}.
+
+Elkan uses triangle-inequality bounds to skip distance evaluations
+while preserving \(k\)-means assignments \cite{elkan2003kmeans}.
+Lipschitz-margin training certifies prediction invariance for
+perturbations to an input \cite{tsuzuku2018lmt}. Here input rows
+stay fixed and the classifier changes. We bound the loss of
+pairwise class leads under a coefficient change. Tr\"auble et al.\
+\cite{trauble2021prediction} prioritize a limited number of
+re-evaluations and control negative flips. Our refresh target
+is the complete category vector of the specified new scorer.
+
+Yi et al.\ retain extra ranked tuples to reduce refills of
+materialized top-\(k\) views after base-table updates \cite{yi2003topk}.
+Green and Ives choose between reuse and recomputation after
+changes to data or mapping definitions \cite{green2012recompute}.
+In our setting, a shared scoring rule changes across an unchanged
+descriptor bank. A winner and gap per row suffice to locate the rows
+requiring reconsideration, and the cost comparison charges both
+index construction and materialization of the full category vector.
+
+\section{Method}
+\label{sec:method}
+
+The fitted heads share the linear scoring model in
+Sect.~\ref{sec:cached-classifier}. Figure~\ref{fig:sba-overview}
+shows the stability-budgeted adaptation (SBA-CLIP) fit. The bounded
+corrections in Sects.~\ref{sec:reliability-method} and \ref{sec:canonical-update}
+start from a selected residual-consistency head. During refresh,
+the anchor and target heads score the same ordered archive.
+
+\begin{figure}[!b]
+  \centering
+  \includegraphics[width=0.95\linewidth]{Fig1.pdf}
+  \caption{SBA-CLIP fitting and inference. (a) Frozen CLIP encoders
+  produce canonical, reflected and cropped support descriptors and
+  text prototypes \(T\). (b) The labeled support views fit \(U\),
+  with a penalty for normalized excess variation \(q_i(T+U)\) over
+  the text reference \(b_i=q_i(T)\). (c) Labeled canonical validation
+  descriptors select an iterate. The selected head \(W=T+U\) scores
+  one canonical descriptor per image. Solid arrows mark data flow
+  or computation, dashed arrows mark parameter updates, and shaded
+  green boxes denote frozen components. The land-cover drawings are schematic}
+  \label{fig:sba-overview}
+\end{figure}
+
+\subsection{Classifier on cached descriptors}
+\label{sec:cached-classifier}
+
+Each tile \(i\) in the labeled support set
+\(S=\{(x_i,y_i)\}_{i=1}^{N}\) contributes a canonical descriptor
+\(z_{i0}\) and \(V\geq 1\) transformed descriptors \(z_{iv}\),
+\(v=1,\ldots,V\), all carrying its label \(y_i\in\{1,\ldots,C\}\).
+Descriptors are unit vectors in \(\mathbb{R}^{d}\) from the same
+frozen CLIP image encoder. A separate labeled set of canonical
+descriptors selects the fitted checkpoint. Test and archive rows
+use canonical descriptors.
+
+For each of the \(C\) classes, we encode the fixed text templates,
+normalize each embedding, and normalize their mean. The resulting
+columns of \(T\in\mathbb{R}^{d\times C}\) anchor the fit.
+Online Resource~1 lists the templates and class phrases. For a unit
+descriptor \(z\) and fixed logit scale \(s>0\), the text head gives
+logits \(s z^\top T\). We fit an additive residual
+\(U\in\mathbb{R}^{d\times C}\) initialized at zero, following
+TaskRes's parameterization \cite{yu2023taskres}.
+\begin{equation}
+W=T+U,\qquad \ell(z;W)=s z^\top W .
+\label{eq:head}
+\end{equation}
+The stability-budgeted, residual-consistency and text-initialized
+heads fit only the \(d\times C\) entries of \(U\) and use \(W\)
+directly, so the logits are affine in \(U\). During refresh, we
+keep the archive row order and class order fixed. The largest
+score determines the category, with ties resolved by the first
+class in that order.
+
+\subsection{A stability budget for each tile}
+
+Let \(\delta_{iv}=z_{iv}-z_{i0}\) denote the feature displacement
+between a transformed view and its canonical counterpart.
+We center logits by right-multiplying by
+\mbox{\(H=I_C-\frac{1}{C}\,\mathbf{1}_C\,\mathbf{1}_C^{\top}\)}, where
+\(I_C\) is the \(C\times C\) identity and \(\mathbf{1}_C\) is the
+all-ones column. The variation \(q_i\) averages squared centered
+changes over the \(V\) view pairs and \(C\) classes.
+\begin{equation}
+q_i(W)=\frac{1}{VC}\sum_{v=1}^{V}
+  \left\|s\,\delta_{iv}^{\top} W H\right\|_2^2 .
+\label{eq:sensitivity}
+\end{equation}
+For a row vector \(a\) of logit changes,
+\(\sum_{c<k}(a_c-a_k)^2=C\|aH\|_2^2\). Thus \(q_i\) measures
+the changes in pairwise class margins. A shift common to all
+class logits vanishes under \(H\).
+
+We set the reference \(b_i=q_i(T)\) to the variation of the frozen
+text head on the same views. The scale \(d_i\) combines
+the tile reference and a support-set floor.
+\begin{equation}
+m=\max\{\operatorname{median}_{j=1}^{N} b_j,\epsilon\},
+\qquad d_i=b_i+m+\epsilon .
+\label{eq:ref}
+\end{equation}
+The constant \(\epsilon>0\) keeps the denominator positive, and
+the median-based floor limits the weight assigned to tiles with
+small reference variation. We compute \(b_i\), \(m\) and \(d_i\)
+once from the full support draw and keep them fixed during
+fitting. The loss applies the hinge separately to each tile,
+divides the excess by \(d_i\), and averages over the \(N\) tiles.
+\begin{equation}
+R_{\mathrm{SBA}}(T+U)=\frac{1}{N}\sum_{i=1}^{N}
+\frac{\bigl[q_i(T+U)-b_i\bigr]_+}{d_i},
+\qquad [a]_+=\max\{a,0\}.
+\label{eq:penalty}
+\end{equation}
+At initialization, \(W=T\) and the budget loss is zero. Each tile
+contributes only when its variation exceeds the text reference.
+The coefficient \(\gamma\) in the fitting objective trades this
+penalty against classification loss.
+
+Stack the centered logit differences for \(T\) and \(U\) over the
+\(V\) transformed views into \(A_i,B_i\in\mathbb{R}^{V\times C}\).
+Expanding the square in Eq.~\eqref{eq:sensitivity} yields
+\[
+VC\bigl(q_i(T+U)-b_i\bigr)
+ = \|B_i\|_F^2 + 2\langle A_i,B_i\rangle_F .
+\]
+The inner product measures how the residual aligns with the text
+head's response. A residual that counteracts that response can
+stay within budget while changing the scores. Residual
+consistency penalizes \(q_i(U)/d_i\) on the same pairs, including
+directions in which the residual counteracts the frozen response.
+
+\subsection{Fitting and scoring}
+
+Let \(p_{iv}(U)=\operatorname{softmax}(\ell(z_{iv};T+U))\) and
+let \(p_{iv,y_i}(U)\) denote the probability of the support label.
+Cross-entropy averages the label loss over all \(N(V+1)\) support
+views. The term weighted by \(\lambda\) averages squared weight
+displacement from \(T\) over class columns. The term weighted by
+\(\gamma\) applies the per-tile budget.
+\begin{equation}
+\mathcal{L}(U)=
+-\frac{\sum_{i=1}^{N}\sum_{v=0}^{V}\log p_{iv,y_i}(U)}
+ {N(V+1)}
++\frac{\lambda}{C}\|U\|_F^2
++\gamma R_{\mathrm{SBA}}(T+U).
+\label{eq:objective}
+\end{equation}
+For fixed descriptors and scale, \(q_i(T+U)\) is convex quadratic
+in \(U\), and taking the positive part above a fixed reference
+preserves convexity. Cross-entropy is convex in the affine logits.
+For \(\gamma\geq 0\) and \(\lambda>0\), the squared displacement term
+makes \(\mathcal{L}\) strongly convex. In the experiments we select
+an iterate from a finite training trajectory.
+
+Each fitting iteration scores \(N(V+1)\) support views for
+cross-entropy and computes another \(NV\) descriptor--weight
+products for the variation penalty. The latter take \(O(NVdC)\)
+operations before centering and reduction. After validation
+selects an iterate, we store \(W\). Scoring one canonical
+descriptor requires \(O(dC)\) operations. Feature extraction
+precedes both steps.
+
+\subsection{Bounded correction from support reliability}
+\label{sec:reliability-method}
+
+Let \(W_P\) be the fitted residual-consistency head. To estimate
+whether the labeled supports distinguish class \(c\), we score
+each support view with canonical class centroids. The support
+tile is excluded from its own centroid for all of its views.
+This calculation requires at least two support tiles per class.
+The leave-one-out margin \(m_{iv}\) is its similarity to the
+remaining same-class centroid minus the highest similarity to
+any different-class centroid. Centroids are means of the unit
+canonical descriptors. For each class let \(\bar m_c\) be the
+mean of \(m_{i0}\), \(u_c\) its sample standard deviation divided
+by the square root of the number of support tiles in the class,
+and \(b_c\) the mean of \(|m_{i0}|\). The correction weight \(a_c\)
+and transform retention ratio \(r_{cv}\) are
+\begin{align}
+a_c &=
+ \left[\frac{\bar m_c-u_c}{\max(b_c+u_c,\epsilon)}\right]_{0}^{1}
+ \frac{[\bar m_c]_+^2}{\max([\bar m_c]_+^2+u_c^2,\epsilon)},\label{eq:support-gate}\\
+r_{cv} &=
+ \frac{\sum_{i:y_i=c}\min([m_{i0}]_+,[m_{iv}]_+)}
+      {\max(\sum_{i:y_i=c}[m_{i0}]_+,\epsilon)} .
+\end{align}
+Here \([x]_0^1=\min(1,\max(0,x))\), and \(\epsilon=10^{-8}\).
+The first factor in \(a_c\) sets the correction to zero when
+\(\bar m_c\leq u_c\). The second factor shrinks the correction
+as the support signal weakens. These
+are support statistics from overlapping leave-one-out fits.
+Their use carries no confidence-level interpretation. The
+retention ratio caps each view's contribution at its canonical
+margin and is estimated separately for reflection and crop.
+
+Use view weights \(\omega_{i0}=1\) and
+\(\omega_{iv}=r_{y_i v}\) for \(v>0\), normalized within each
+tile. If \(p_{iv}=\operatorname{softmax}(s z_{iv}^{\mathsf T}W_P)\),
+the class column \(G_c\) of the support descent direction is
+\begin{equation}
+G_c=\frac{C}{N}\sum_{i=1}^N\sum_{v=0}^V
+ \frac{\omega_{iv}}{\sum_{j=0}^V\omega_{ij}}
+ z_{iv}\bigl(\mathbf{1}\{y_i=c\}-p_{iv,c}\bigr).
+\end{equation}
+We apply one bounded correction to the selected parent's
+coefficients, using step \(\eta=8\) in logit-weight units
+and column cap \(\tau=0.6\),
+\begin{equation}
+ W_c=(W_P)_c+s^{-1}a_c\eta G_c
+       \min\left(1,\frac{\tau}{\max(\|\eta G_c\|_2,\epsilon)}\right).
+\end{equation}
+The adjustment uses support labels and descriptors only. Setting
+all \(a_c=0\) recovers exactly the parent predictions. For a
+unit query descriptor, Cauchy--Schwarz gives
+\begin{equation}
+ |\ell_c(z;W)-\ell_c(z;W_P)|\leq a_c\tau .
+ \label{eq:reliability-bound}
+\end{equation}
+Thus a parent winner with a margin above \(2\tau\) keeps
+its label. The bound concerns perturbation of parent scores.
+It gives no accuracy or calibration guarantee under geographic
+shift. The merged head uses the same linear scorer. The leave-one-out
+margins and the gradient both involve products between the support
+views and \(C\) class columns. Their leading arithmetic cost is
+\(O(N(V+1)dC)\). The gradient step uses only the labeled
+tiles in the support draw without any additional validation labels.
+
+We compared canonical correction, support gating, class
+shrinkage, transform weighting and the complete combination.
+Two alternative directions replace the gradient with a
+ridge-regularized correction of the class margin or subtract
+the all-view gradient from the trusted-view gradient. These
+alternatives test whether support covariance or excess influence
+of weakly retained views accounts for the differences.
+
+\subsection{Bounded support updates and exact category refresh}
+\label{sec:canonical-update}
+
+Let \(W_0\) be the selected residual-consistency head and set
+\(B_0=sW_0\). Let \(p_i\) be the column vector of softmax probabilities
+from the canonical logits \(z_{i0}^{\top}B_0\) and let \(e_{y_i}\)
+be the column vector indicating the support label. We use one descent step
+on the mean cross-entropy multiplied by the class count \(C\).
+The step is expressed in effective logit coordinates and has a
+columnwise projection
+\begin{equation}
+ D=\frac{8C}{N}\sum_{i=1}^{N}z_{i0}(e_{y_i}-p_i)^\top,
+ \quad
+ B_1=B_0+\Delta,\qquad
+ \Delta_c=\Pi_{0.6}(D_c).
+ \label{eq:canonical-step}
+\end{equation}
+Here \(\Pi_r\) projects onto the Euclidean ball of radius \(r\)
+centered at zero. From the selected all-view parent, the canonical
+step uses only labeled canonical supports to compute the descent
+direction. It scales the mean cross-entropy gradient by \(8C\)
+in effective logit coordinates and clips each column displacement
+to a norm of 0.6. It uses no new validation labels. The matched
+all-view step starts from the same checkpoint and keeps the same
+multiplier and cap, averaging the views equally within each tile.
+Applying the canonical step to TaskRes checks sensitivity to the
+starting head.
+
+For refresh, \(B_0\) is the effective anchor and \(B_1\) is the
+effective target. Suppose row \(i\) has stored winner \(j\) and
+lower-rounded top-two score gap \(m_i\). Let \(R\) bound the
+descriptor norm and \(E_c\) bound the sum of the old and new
+score errors for class \(c\). With
+\(\Delta_c=(B_1-B_0)_c\), the two sufficient thresholds are
+\begin{align}
+ \beta_j^{\mathrm{pair}}
+   &= E_j+\max_{c\ne j}\{R\|\Delta_j-\Delta_c\|_2+E_c\},\\
+ a_c&=R\|\Delta_c-q\|_2+E_c,\qquad
+ \beta_j^{\mathrm{ctr}}=a_j+\max_{c\ne j}a_c ,
+ \label{eq:refresh-limit}
+\end{align}
+where \(q\) is the mean of the column updates. Online Resource~1
+specifies the arithmetic conditions and outward rounding.
+
+The anchor's computed lead over every class \(c\ne j\) is at least
+\(m_i\). By Cauchy--Schwarz, the change in the real-valued lead can
+cost at most \(R\|\Delta_j-\Delta_c\|_2\). Moving between computed
+and real-valued leads adds at most \(E_j+E_c\). The centered bound
+uses the triangle inequality through \(q\). Either strict test
+\(m_i>\beta_j\) leaves a positive computed lead over every
+competitor. The pair route streams the pair norms. The centered
+route finds the two largest \(a_c\)'s once to obtain the maximum
+excluding each winner.
+
+\paragraph{Category refresh.}
+\begin{enumerate}
+\item Score the anchor in fixed contiguous reference batches.
+  Store each first-index winner and lower-rounded gap, and sort
+  the rows within each winning class by gap. Bind the index to
+  the ordered descriptor snapshot, class order, scoring precision
+  and anchor head.
+\item For a target head, compute thresholds relative to that same
+  anchor. In each group, a right-sided binary search selects the
+  prefix with \(m_i\leq\beta_j\), including equality.
+\item Gather the selected rows and score all classes. A gathered
+  call can use a different floating-point accumulation kernel from
+  the reference batch. If its new top-two gap is at most
+  \(4\max_c\varepsilon_{1c}\), where \(\varepsilon_{1c}\) bounds
+  the target score error for class \(c\), replay the row's original
+  batch and use its first-index argmax. With an unusable
+  certificate, use the full reference pass.
+\item Copy the anchor category vector and overwrite the selected
+  rows with their resolved categories in archive order.
+\end{enumerate}
+
+Successive target heads are each compared directly with the fixed
+anchor, using the total displacement from it. Re-anchoring requires
+a full reference pass to obtain new winners and gaps and another
+sort. The certificate concerns top-1 categories, while class-query
+ranking depends on scores across rows.
+
+For \(n\) descriptors of width \(d\) in \(C\) classes, anchor
+scoring and sorting cost \(O(ndC+n\log n)\). Let \(n_j\) be the
+size of group \(j\), \(r\) the number of selected rows and \(b\)
+the number of additional rows scored in reference batches,
+including work repeated after the gathered pass. The centered
+route spends \(O(dC)\) on thresholds, \(O(\sum_j\log(n_j+1))\)
+on prefix searches, \(O(r\log(r+1))\) ordering row identifiers,
+\(O((r+b)dC)\) on the two scoring passes and \(O(n)\) on the
+output. Gathering \(r\) descriptors is absorbed in the scoring
+cost. The pair route replaces \(O(dC)\) by \(O(dC^2)\). The
+index stores \(O(n+dC)\) values. Full scoring costs \(O(ndC)\)
+with batched scratch space.
+
+\section{Experimental setup}
+\label{sec:experiments}
+
+\subsection{Datasets and label budgets}
+\label{sec:cohorts}
+
+EuroSAT RGB contains 27,000 Sentinel-2 tiles in ten land-cover
+classes \cite{helber2019eurosat}. We use a class-stratified 60/20/20
+split with seed 20261117 and a fixed test cohort of 5,400 tiles.
+When exact duplicates span pools, the split prioritizes the test
+pool, then the validation pool, then the training pool. The primary
+test cohort was used in earlier exploration and in the seed ranking. We also
+score the selected fitted heads on a disjoint replay cohort of
+1,000 EuroSAT tiles, 100 per class, drawn from the validation pool
+and disjoint from the support, checkpoint selection and primary
+test images.
+
+UC Merced Land Use comprises 21 classes of aerial scenes
+\cite{yang2010ucmerced}. Removing one exact decoded-RGB duplicate
+in the airplane class leaves 1,261 training, 419 selection and
+419 test images after class-stratified splitting. We fit and select
+the UC Merced heads within the same dataset. The split assigns
+individual images to pools without geographic grouping.
+
+There are 30 historical seed IDs, 201--230. The first analysis used
+201--215. An extension froze 216--230 and the ranking rule before
+its fits, then scored on the same two test cohorts. The subsequent
+15-draw presentation ranked the complete suite by the equal-weight
+mean of the two 16-shot ViT-B/32 test gains over residual consistency,
+with ties broken by increasing seed ID. Those test results
+influenced which seeds appeared in the paper. The selected panels
+are exploratory. The full-seed follow-ups and the development
+comparison use all 30 draws. Each seed specifies nested supports
+of 4, 8 and 16 images per class and a separate validation draw of
+four per class, held fixed across shot counts. Methods share the
+draws within each matched comparison.
+
+\subsection{Frozen features and checkpoint selection}
+\label{sec:fit-protocol}
+
+The main comparison uses OpenAI CLIP ViT-B/32 QuickGELU via OpenCLIP
+\cite{radford2021clip,cherti2023openclip}. Each support tile contributes
+its canonical view, a horizontal reflection and a deterministic
+square crop. The crop takes 85--100\% of the shorter image side.
+Checkpoint selection and test scoring use the canonical view.
+The supplement specifies the class text templates, preprocessing and cache
+precision.
+
+The fitted linear heads use logit scale \(s=100\), 48 full-support
+Adam updates \cite{kingma2015adam}, learning rate 0.002, zero optimizer
+weight decay, gradient norm clipping at 5 and \(\lambda=0.1\).
+SBA-CLIP, its three component variants and the residual-consistency
+probe use \(\gamma=0.1\) with \(\epsilon=10^{-6}\). The
+text-initialized probe uses \(\gamma=0\). Residual consistency uses
+\(N^{-1}\sum_i q_i(U)/d_i\) in place of \(R_{\mathrm{SBA}}\).
+
+The initialization and the checkpoints at every sixth update
+form the candidate set. We select by canonical top-1 on the
+validation set, breaking ties by lower within-method mean
+negative log-likelihood and then by the earlier checkpoint. The selection set supplies up to four extra
+labels per class beyond the fitting budget.
+
+\subsection{Component variants and cached baselines}
+\label{sec:controls}
+
+The component variants change one term in the budget loss at a time.
+Shared threshold replaces the image reference \(b_i\) with its
+support mean \(\bar b=N^{-1}\sum_i b_i\). Two-sided penalty replaces
+\([q_i(W)-b_i]_+\) with \(|q_i(W)-b_i|\). Shared denominator replaces
+\(d_i\) with \(\bar d=N^{-1}\sum_i d_i\). All three use the same
+support features, training schedule and checkpoint rule as SBA-CLIP.
+
+We also compare zero-shot CLIP and cached implementations of
+TaskRes, CLAP and ProKeR
+\cite{yu2023taskres,silva2024clap,bendou2025proker}. We report both
+fixed and validation-grid ProKeR and both validation-free and
+checkpoint-selected CLAP. Fixed ProKeR uses one mean descriptor per
+support tile. The grid version stacks the three views as separate
+keys and uses nine kernel settings. Cached TaskRes uses a
+nine-checkpoint selection budget. The two CLAP rows share the
+training trajectory and differ in how they choose the scoring
+iterate. Zero-shot CLIP uses no labels, and fixed ProKeR and
+validation-free CLAP use only fitting labels. The supplementary
+material specifies the baseline objectives and training schedules.
+
+\subsection{Per-view variant and development rule}
+\label{sec:per-view-method}
+
+Write \(q_{iv}(W)=\|s\,\delta_{iv}^{\top} W H\|_2^2/C\) for the
+individual view energy in Eq.~\eqref{eq:sensitivity}. Averaging
+signed differences over views can cancel an increase for one
+transform against a decrease for another. The earlier development
+candidate moves the positive part inside the view average,
+\[
+R_{\mathrm{view}}(W)=\frac{1}{N}\sum_{i=1}^{N}
+  \frac{1}{Vd_i}\sum_{v=1}^{V}
+   [q_{iv}(W)-q_{iv}(T)]_+ .
+\]
+The per-view variant retains \(d_i\), the supervised objective, the
+split and the linear inference head. Convexity of the hinge gives
+\(R_{\mathrm{view}}\ge R_{\mathrm{SBA}}\) for the same head. They
+coincide for a single transformation. The comparison includes
+the original budget, its three component variants, residual consistency,
+zero- and text-initialized linear probes, zero shot, TaskRes, CLAP
+and ProKeR. That round's nomination rule required a gain of at least 0.25
+percentage points over the pooled hinge and a loss of at most
+0.50 points against residual consistency, averaged over the four
+low-shot ViT-B/32 development panels. Selection-enabled methods
+receive the same validation label budget and up to nine checks.
+
+\subsection{Model selection and country-held-out evaluation}
+\label{sec:fmow-method}
+
+We evaluated two fixed changes to the per-view method on archived
+fit-only EuroSAT and UC Merced features. The first shrinks each
+selected residual column toward its text anchor according to the
+ratio of support sampling uncertainty to its squared separation
+from the other classes. The second pools the frozen scale across
+support tiles for each transform. For that variant let
+\[
+\begin{split}
+d_v &= \operatorname{median}_{i}\{q_{iv}(T)\}
+ + \max\big\{\operatorname{median}_{i,w}\{q_{iw}(T)\},\epsilon\big\}
+ +\epsilon,\\
+R_{\mathrm{shared}}(W)&=\frac{1}{NV}\sum_{i,v}
+  \frac{[q_{iv}(W)-q_{iv}(T)]_+}{d_v}.
+\end{split}
+\]
+Each \(d_v\) is fixed before fitting and remains positive.
+The variant shares the scale across tiles transformed the same way
+and retains separate scales across transform types. Its matched
+ablation uses the mean of the \(d_v\) for every view. The head
+still scores one canonical descriptor per image.
+
+The development screen used 30 paired support draws at 4, 8 and
+16 shots per class on both datasets. We ranked candidates and
+controls by mean validation top-1 across the four 4/8-shot
+dataset and shot panels, breaking ties by mean validation
+negative log-likelihood and method identifier. The same validation
+labels choose checkpoints, so these estimates describe
+development performance. The winning candidate and strongest
+control entered a single independent assessment alongside the
+existing controls and the candidate's matched ablation.
+
+The independent assessment uses eight original civilian land-use
+classes from fMoW-RGB \cite{christie2018fmow}. The published
+archive supplies target boxes and capture identifiers. We assign
+whole countries to support, checkpoint selection or test, take
+one RGB capture per site, and require distinct acquisition
+identifiers and a 50\,km buffer across roles and test countries.
+Each canonical view is a square crop centered on the annotated
+target, limited by image bounds. Every method uses the same
+frozen ViT-B/32 backbone, three fixed text templates per class, nested
+support draws and four checkpoint labels per class where
+applicable. The prescore compute lock used a CPU forward pass in
+FP32 and stored normalized descriptors in FP16 for every role.
+Online Resource 1 gives the allocation and fit details.
+
+\subsection{Independent airborne land-cover classification}
+\label{sec:flair-method}
+
+French Land Cover from Aerospace Imagery (FLAIR) supplies
+orthorectified 512-by-512 patches at 0.2 m and land-cover masks
+from the French national mapping institute \cite{garioud2023flair}.
+We classify patches with at least 55\% area from one of six
+land-cover classes. The support, checkpoint and test pools
+occupy disjoint 60-km cells with a 5-km margin at each cell
+border. All chosen patches are from May to October 2021,
+after the initial public release of CLIP ViT-B/32. The final
+test pool was spatially separated from the support and selection
+pools by at least 13 km and was more than 5 km from the
+located fMoW sites in France.
+
+The choice of head and ablations used only the prior EuroSAT
+and UC Merced fit caches. Within each draw we held aside 12
+unused fit-cache images per class from both the nested 16-shot
+support and the checkpoint set for the development comparison.
+These held-aside images can belong to another draw's fit role.
+The full support correction ranked highest among three
+complete reliability corrections on the low-shot development
+mean. Its nearest controls are the ungated canonical step
+and the transform-weighted step without class gating. The
+frozen airborne comparison includes the 16 fMoW methods and
+all five correction variants from the selected family.
+The airborne class text templates, checkpoints and image
+transforms are fixed across methods. The FLAIR masks determine
+class membership and crop-label retention for evaluation.
+They are never provided to the classifier.
+
+The prespecified primary difference averages canonical top-1
+over 4 and 8 shots and all 30 paired draws, with equal weight
+per scene. Spatial-block bootstrap intervals keep all
+predictions of each block together. Paired seed intervals
+condition on the test patches. The 16-shot, class-query
+ranking, macro F1, view accuracy and worst-block results are
+secondary.
+
+\subsection{Independent United States airborne classification}
+\label{sec:naip-design}
+
+We sampled 60-m RGB windows of 2023 USDA National Agriculture
+Imagery Program (NAIP) imagery \cite{usdaNAIP} at locations labeled
+by the 2023 USGS Annual National Land Cover Database (NLCD) map
+\cite{usgsAnnualNLCD}. The six classes represent cultivated crops,
+forest, grassland or herbaceous cover, open water, shrub or scrub,
+and wetland. At least eight 30-m cells in a centered three-by-three
+grid, including the central cell, had to agree at this class level.
+The target is agreement with the map for these selected patches.
+
+We separated support, checkpoint selection and evaluation by
+150-km projected blocks and excluded centers within 15 km of each
+block edge. We kept at most one patch per source image, separated
+centers within each role by at least 4 km, and excluded centers
+within 50 km of previously recorded US fMoW sites or 20 km of
+Census urban areas. Class strata and source eligibility were
+determined from geographic metadata and the map prior to acquiring
+the RGB windows. Acquisition dates follow release of the frozen
+CLIP encoder.
+
+All heads share the cached descriptors and 30 nested draws at
+4, 8 and 16 shots per class. Methods that select checkpoints receive
+four separate validation examples per class and draw. The
+prespecified primary endpoint is the equal-weight mean of the
+4- and 8-shot top-1 map-agreement differences from TaskRes. Paired
+contrasts with the exact residual-consistency parent, the matched
+all-view step and the same canonical step from TaskRes examine
+what changes when a step is added, its support views are varied
+or the parent is replaced. Intervals resample complete test
+blocks, resample states for geographic sensitivity, or condition
+on the fixed sites and pair the seed draws. Category-reuse
+comparisons share the residual-consistency anchor. Online
+Resource~1 specifies the allocation and timing designs.
+
+\subsection{Evaluation measures}
+\label{sec:metrics}
+
+We report canonical top-1 accuracy as the mean over the designated
+suite. The original selected-panel summaries use 15 draws.
+Full-suite comparisons use all 30 draws and report paired
+differences in percentage points, with wins, ties and losses by
+seed. Paired Student \(t\) intervals use each seed contrast on
+the fixed images as one unit. For the historical held-out
+comparisons, 4,000 class-stratified bootstrap draws resample
+images jointly across methods, seed draws and matched conditions,
+conditional on the fitted heads. The two interval definitions
+measure different sources of variation. Secondary panel contrasts
+are descriptive. The supplement also reports macro F1
+and balanced accuracy for the historical panels
+\cite{sokolova2009performance}.
+
+To check the quantity targeted by the loss, we apply the same
+reflection and crop transforms to the held-out UC Merced test
+images. We compute the mean positive normalized excess relative
+to the frozen text head, using the floor from each 16-shot support
+draw, and record how often a transformed view changes the canonical
+prediction. The heads are already fixed at this point.
+
+The country-held-out primary effect is the candidate's top-1
+advantage over the designated control, averaged equally across
+4/8-shot runs and 30 paired draws. A 95\% percentile interval
+uses 20,000 paired resamples of complete country blocks, with
+each site weighted equally within a resample. The paired seed
+interval conditions on the same sites. We report 16 shots,
+macro F1 and the two transformed views as secondary diagnostics.
+The fMoW-RGB class-query diagnostic uses mean average precision
+on the same labeled test sites. Paired CPU measurements distinguish
+cached head fitting from one-batch inference. Feature extraction
+is accounted for separately.
+
+The gallery evaluation ranks the 419 canonical UC Merced test
+descriptors for each of the 21 class queries using that class's
+score. The scene label defines relevance. We report mean average
+precision (mAP) over the class queries. Precision and recall at
+rank ten are given in the supplement.
+
+For archive maintenance, the timing unit is the complete category
+vector on one CPU core with descriptors already resident. The
+paired indexed comparison reports warm and CPU-cache-evicted
+per-refresh times, with index construction timed separately.
+Lifecycle trials include one build and one output per version.
+The older NAIP scan timings and end-to-end head-fit times use
+their original warm protocols. Online Resource~1 gives the
+batching, pairing and cost boundaries for each measurement.
+
+\subsection{Generative AI assistance}
+
+An OpenAI GPT-6 family language model assisted with study design,
+implementation of the numerical certificate and timing software,
+experiment execution, verification, and manuscript drafting and editing. The reported results come from
+archived data and heads, synthetic workloads and CPU measurements.
